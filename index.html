@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0284C7">
+<title>إيصال تاچ</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  html, body { margin: 0; height: 100%; background: #F0F9FF; font-family: Tahoma, Arial, sans-serif; }
+  iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #F0F9FF; }
+  #note { position: fixed; left: 12px; right: 12px; bottom: 16px; z-index: 5; display: none;
+    padding: 12px 14px; border-radius: 12px; background: #FFF7ED; border: 1px solid #FDBA74;
+    color: #9A3412; font-weight: 700; text-align: center; box-shadow: 0 4px 14px #0002; }
+</style>
+</head>
+<body>
+<iframe id="app" title="إيصال تاچ" allow="camera; clipboard-read; clipboard-write"
+  src="https://script.google.com/macros/s/AKfycbx0l7BR94m01N04F0JLZ5QvZ58WoNUnoG9MIkC1yYzcIEx8UkvhCwmxo2tDbpIWxoPT/exec?receiptApp=1"></iframe>
+<div id="note" role="status"></div>
+<script>
+/* إيصال تاچ — wrapper page. The receipt screen itself is the platform page inside the frame.
+ * A shared image is handed only to the platform frame (googleusercontent origin) after it says it is ready. */
+(function () {
+  const note = document.getElementById('note');
+  const say = (t) => { note.textContent = t; note.style.display = t ? 'block' : 'none'; };
+  let pending = null, target = null, targetOrigin = '';
+
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+  async function takeShared() {
+    if (!/[?&]shared=1/.test(location.search)) return;
+    history.replaceState(null, '', './');
+    try {
+      const cache = await caches.open('taj-share-v1');
+      const key = new URL('./shared-receipt', location.href).href;
+      const res = await cache.match(key);
+      if (!res) return;
+      const blob = await res.blob();
+      const name = decodeURIComponent(res.headers.get('x-file-name') || 'receipt.jpg');
+      await cache.delete(key);
+      pending = new File([blob], name, { type: blob.type || 'image/jpeg', lastModified: Date.now() });
+      say('جارٍ فتح الإيصال…');
+      send();
+      setTimeout(() => { if (pending) say('لو الإيصال ما اتفتحش، اختاره من المعرض.'); }, 25000);
+    } catch (_) { say('مقدرناش نقرا الصورة المشتركة. اختارها من المعرض.'); }
+  }
+
+  function send() {
+    if (!pending || !target) return;
+    try { target.postMessage({ type: 'TAJ223_SHARE', file: pending }, targetOrigin); pending = null; setTimeout(() => say(''), 1500); } catch (_) {}
+  }
+
+  window.addEventListener('message', (event) => {
+    let host = '';
+    try { host = new URL(event.origin).hostname; } catch (_) { return; }
+    if (!/\.googleusercontent\.com$/.test(host)) return;
+    const d = event.data || {};
+    if (d.type === 'TAJ223_READY') { target = event.source; targetOrigin = event.origin; send(); }
+  });
+
+  takeShared();
+})();
+</script>
+</body>
+</html>
